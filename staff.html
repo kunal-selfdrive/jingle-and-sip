@@ -31,6 +31,8 @@ input{border:2px solid #d5a84b;margin-right:8px}
 </form>
 <div id="board" hidden>
   <button type="button" id="reload">⟳ Refresh</button>
+  <button type="button" id="test">🔊 Test sound</button>
+  <p id="sound" role="status"></p>
   <h2 id="pendingTitle"></h2><div id="pending"></div>
   <h2 id="doneTitle"></h2><div id="completed"></div>
 </div>
@@ -78,23 +80,28 @@ function draw(orders){
 }
 
 // Reads the pickup call aloud twice, using the device's own voice
+let speaking = [];   // keeping a reference stops some browsers dropping the speech
+if ("speechSynthesis" in window) speechSynthesis.getVoices();   // start loading voices early
 function announce(name){
-  if (!("speechSynthesis" in window)) return;
-  for (let i = 0; i < 2; i++) {
-    const say = new SpeechSynthesisUtterance(`${name}, your order is ready! Come grab it while it’s cold.`);
-    say.lang = "en-IN"; say.rate = .9;
-    speechSynthesis.speak(say);
-  }
-}
-
-function announce(name){
-  if (!("speechSynthesis" in window)) { $("msg").textContent = "This browser can’t speak. Please call the name."; return; }
+  const note = t => $("sound").textContent = t;
+  if (!("speechSynthesis" in window)) return note("This browser can’t speak. Open the page in Safari or Chrome.");
+  const synth = speechSynthesis, voices = synth.getVoices();
+  const voice = voices.find(v => v.lang === "en-IN") || voices.find(v => v.lang.startsWith("en") && v.localService);
+  if (synth.speaking || synth.pending) synth.cancel();
+  synth.resume();
   const text = `${name}, your order is ready! Come grab it while it's cold.`;
-  for (let i = 0; i < 2; i++) {
+  let started = false;
+  speaking = [1, 2].map(() => {
     const say = new SpeechSynthesisUtterance(text);
-    say.lang = "en-IN"; say.rate = .9;
-    speechSynthesis.speak(say);
-  }
+    if (voice) { say.voice = voice; say.lang = voice.lang; } else say.lang = "en-US";
+    say.volume = 1; say.rate = .9;
+    say.onstart = () => { started = true; note("🔊 Announcing " + name); };
+    say.onerror = e => note("Sound error: " + e.error);
+    synth.speak(say);
+    return say;
+  });
+  note("Starting sound…");
+  setTimeout(() => { if (!started) note("Sound did not start. Voices found: " + synth.getVoices().length); }, 4000);
 }
 
 function card(o, next, label){
@@ -114,6 +121,7 @@ function card(o, next, label){
 }
 
 $("reload").onclick = refresh;
+$("test").onclick = () => announce("Mukund");
 $("login").onsubmit = e => { e.preventDefault(); passcode = $("code").value; $("msg").textContent = "Loading…"; refresh(); };
 </script>
 </body>
