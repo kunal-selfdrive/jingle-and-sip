@@ -77,6 +77,26 @@ function draw(orders){
   $("completed").replaceChildren(...closed.map(o => card(o, "Pending", "Undo")));
 }
 
+// Reads the pickup call aloud twice, using the device's own voice
+function announce(name){
+  if (!("speechSynthesis" in window)) return;
+  for (let i = 0; i < 2; i++) {
+    const say = new SpeechSynthesisUtterance(`${name}, your order is ready! Come grab it while it’s cold.`);
+    say.lang = "en-IN"; say.rate = .9;
+    speechSynthesis.speak(say);
+  }
+}
+
+function announce(name){
+  if (!("speechSynthesis" in window)) { $("msg").textContent = "This browser can’t speak. Please call the name."; return; }
+  const text = `${name}, your order is ready! Come grab it while it's cold.`;
+  for (let i = 0; i < 2; i++) {
+    const say = new SpeechSynthesisUtterance(text);
+    say.lang = "en-IN"; say.rate = .9;
+    speechSynthesis.speak(say);
+  }
+}
+
 function card(o, next, label){
   const el = document.createElement("div"), info = document.createElement("div");
   const name = document.createElement("b"), drink = document.createElement("span"), btn = document.createElement("button");
@@ -84,6 +104,8 @@ function card(o, next, label){
   name.textContent = `#${o.id}  ${o.name}`; drink.textContent = o.order; btn.textContent = label;
   btn.onclick = async () => {
     btn.disabled = true;
+    if (next === "Completed") announce(o.name);
+    if (next === "Completed") announce(o.name);
     try { if (!(await call({action:"status", id:o.id, status:next})).ok) throw 0; refresh(); }
     catch { btn.disabled = false; alert("Not saved. Please try again."); }
   };
