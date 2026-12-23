@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Jingle &amp; Sip staff orders</title>
+<style>
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{font-family:system-ui,sans-serif;background:#0c2c45;color:#fbefcf;padding:16px;max-width:900px;margin:auto}
+h1,h2{font-family:Georgia,serif;margin:10px 0}
+.card{display:flex;align-items:center;gap:12px;background:#fbefcf;color:#0c2c45;border-left:10px solid #0077d9;border-radius:12px;padding:12px;margin-bottom:10px}
+.card.kiwi{border-left-color:#5a9e0a}
+.card div{flex:1;min-width:0;overflow-wrap:anywhere}
+.card b{display:block;font-size:1.2rem}
+.done{opacity:.65}
+button,input{font:700 1rem system-ui,sans-serif;border-radius:10px;padding:12px 16px}
+button{background:#a5232a;color:#fff;border:2px solid #e8c46a;cursor:pointer}
+button:disabled{opacity:.5}
+input{border:2px solid #d5a84b;margin-right:8px}
+#msg{color:#ffd45a;min-height:1.4em}
+</style>
+</head>
+<body>
+<h1>Jingle &amp; Sip: orders</h1>
+<p id="msg" role="status"></p>
+<form id="login">
+  <label for="code">Staff passcode</label><br>
+  <input id="code" type="password" required><button>Open orders</button>
+</form>
+<div id="board" hidden>
+  <button type="button" id="reload">⟳ Refresh</button>
+  <h2 id="pendingTitle"></h2><div id="pending"></div>
+  <h2 id="doneTitle"></h2><div id="completed"></div>
+</div>
+<script>
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbynOmt113taljoHprUPQo_pq5GKFkmWQR0bsdDgNJEjWmWzzszjnAZG1aOSiHznc3vi/exec";
+const $ = id => document.getElementById(id);
+let passcode = "", version = 0;
+
+async function call(body){
+  const res = await fetch(SCRIPT_URL, {method:"POST", body:JSON.stringify({...body, passcode}), signal:AbortSignal.timeout(20000)});
+  return res.json();
+}
+
+async function refresh(){
+  $("reload").disabled = true;
+  $("msg").textContent = "Loading…";
+  const mine = ++version;
+  try {
+    const out = await call({action:"list"});
+    if (mine !== version) return;   // a newer refresh has taken over
+    $("reload").disabled = false;
+    if (!out.ok) {
+      $("login").hidden = false; $("board").hidden = true;
+      $("msg").textContent = "Wrong passcode, or the script is not updated yet.";
+      return;
+    }
+    $("login").hidden = true; $("board").hidden = false;
+    draw(out.orders);
+    $("msg").textContent = "Updated " + new Date().toLocaleTimeString();
+  } catch {
+    if (mine !== version) return;
+    $("reload").disabled = false;
+    $("msg").textContent = "Can’t reach the sheet. Please try again.";
+  }
+}
+
+function draw(orders){
+  const open = orders.filter(o => o.status !== "Completed");
+  const closed = orders.filter(o => o.status === "Completed").reverse();
+  const count = word => open.filter(o => o.order.startsWith(word)).length;
+  $("pendingTitle").textContent = `Pending (${open.length}): Blue Lagoon ${count("Blue")}, Kiwi ${count("Kiwi")}`;
+  $("doneTitle").textContent = `Completed (${closed.length})`;
+  $("pending").replaceChildren(...open.map(o => card(o, "Completed", "✔ Completed")));
+  $("completed").replaceChildren(...closed.map(o => card(o, "Pending", "Undo")));
+}
+
+function card(o, next, label){
+  const el = document.createElement("div"), info = document.createElement("div");
+  const name = document.createElement("b"), drink = document.createElement("span"), btn = document.createElement("button");
+  el.className = "card" + (o.order.startsWith("Kiwi") ? " kiwi" : "") + (next === "Pending" ? " done" : "");
+  name.textContent = `#${o.id}  ${o.name}`; drink.textContent = o.order; btn.textContent = label;
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try { if (!(await call({action:"status", id:o.id, status:next})).ok) throw 0; refresh(); }
+    catch { btn.disabled = false; alert("Not saved. Please try again."); }
+  };
+  info.append(name, drink); el.append(info, btn);
+  return el;
+}
+
+$("reload").onclick = refresh;
+$("login").onsubmit = e => { e.preventDefault(); passcode = $("code").value; $("msg").textContent = "Loading…"; refresh(); };
+</script>
+</body>
+</html>
