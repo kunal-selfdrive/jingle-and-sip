@@ -50,6 +50,10 @@ input{border-color:#175a70}
 input:focus-visible,button:focus-visible{outline-color:#ffd45a}
 footer{margin:0 14px;padding:12px 0 calc(20px + env(safe-area-inset-bottom));text-align:center;font-weight:800;font-size:.85rem}
 @media(max-width:420px){.item{flex-wrap:wrap}.info{flex-basis:calc(100% - 100px)}.item button{margin-left:auto}}
+.play{background:#ffd45a;color:#3a1d00;border-color:#a5232a}
+#game{text-align:center;max-width:520px;gap:10px}
+#hud{font-weight:800;font-size:1.1rem}
+canvas{width:100%;height:min(56vh,480px);background:#0b2f4a;border:2px solid #d5a84b;border-radius:18px;touch-action:none}
 </style>
 </head>
 <body>
@@ -70,8 +74,17 @@ footer{margin:0 14px;padding:12px 0 calc(20px + env(safe-area-inset-bottom));tex
   <div class="panel" role="status">
     <h2>Order placed successfully</h2>
     <p id="summary"></p>
+    <p>While we mix your drink, try a quick game!</p>
+    <button type="button" class="play" id="play">🎮 Play Catch the Ingredients</button>
     <button class="back">Go to menu list</button>
   </div>
+</main>
+<main id="game" hidden>
+  <p id="myorder"></p>
+  <p id="hud" role="status"></p>
+  <canvas id="field" aria-label="Drag the glass to catch the ingredients"></canvas>
+  <button type="button" id="again" hidden>Play again</button>
+  <button type="button" class="back">Go to menu list</button>
 </main>
 <footer>Christmas Food Carnival • Office Special</footer>
 <script>
@@ -85,12 +98,13 @@ const DRINKS = [
 ];
 // ============================
 const $ = id => document.getElementById(id);
-let drink, requestId;
+let drink, requestId, frame;
 document.title = "Jingle & Sip";
 $("logo").src = document.querySelector("#splash img").src;
 setTimeout(() => $("splash").hidden = true, 2000);
 
-function show(id){ ["menu","order","done"].forEach(v => $(v).hidden = v !== id); scrollTo(0,0); }
+function show(id){ if (id !== "game") cancelAnimationFrame(frame);
+  ["menu","order","done","game"].forEach(v => $(v).hidden = v !== id); scrollTo(0,0); }
 
 DRINKS.forEach(d => {
   const el = document.createElement("article");
@@ -125,6 +139,49 @@ $("form").onsubmit = async e => {
     clearTimeout(timer); btn.disabled = false; btn.textContent = "Place order";
   }
 };
+
+// ====== Catch the ingredients game ======
+const cv = $("field"), cx = cv.getContext("2d"), ITEMS = ["🥝","🌿","🍋","🧊"];
+let glassX = .5;   // glass position, 0 to 1 across the field
+function move(e){ const r = cv.getBoundingClientRect(); glassX = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); }
+cv.onpointerdown = cv.onpointermove = move;
+addEventListener("keydown", e => {
+  if ($("game").hidden) return;
+  if (e.key === "ArrowLeft") glassX = Math.max(0, glassX - .08);
+  if (e.key === "ArrowRight") glassX = Math.min(1, glassX + .08);
+});
+function startGame(){
+  cancelAnimationFrame(frame);
+  show("game"); $("again").hidden = true; $("myorder").textContent = $("summary").textContent;
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1;
+  cv.width = w * dpr; cv.height = h * dpr; cx.setTransform(dpr,0,0,dpr,0,0);
+  let score = 0, left = 30, next = 0, last, drops = []; glassX = .5;
+  function tick(now){
+    const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+    left -= dt; next -= dt;
+    if (next <= 0) { next = .55; drops.push({x:24 + Math.random() * (w - 48), y:-20, icon:ITEMS[Math.random() * 4 | 0]}); }
+    const gx = 32 + glassX * (w - 64), top = h - 80, speed = h * (.4 + (30 - left) / 100);
+    cx.clearRect(0,0,w,h); cx.textAlign = "center"; cx.textBaseline = "middle";
+    cx.font = "32px sans-serif"; cx.fillStyle = "#fff";
+    drops = drops.filter(d => {
+      const before = d.y; d.y += speed * dt;
+      if (before < top && d.y >= top && Math.abs(d.x - gx) < 42) { score++; return false; }
+      cx.fillText(d.icon, d.x, d.y); return d.y < h + 20;
+    });
+    cx.font = "64px sans-serif"; cx.fillText("🥛", gx, h - 45);
+    if (left > 0) {
+      $("hud").textContent = `Score: ${score}   Time: ${Math.ceil(left)}s`;
+      frame = requestAnimationFrame(tick);
+    } else {
+      let best = score;
+      try { best = Math.max(score, +localStorage.getItem("best") || 0); localStorage.setItem("best", best); } catch {}
+      $("hud").textContent = `Time’s up! You caught ${score}. Your best: ${best}`;
+      $("again").hidden = false;
+    }
+  }
+  frame = requestAnimationFrame(tick);
+}
+$("play").onclick = $("again").onclick = startGame;
 </script>
 </body>
 </html>
